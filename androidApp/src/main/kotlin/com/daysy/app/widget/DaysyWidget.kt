@@ -50,15 +50,15 @@ import com.daysy.app.domain.FormatEngine
 import com.daysy.app.domain.SurfaceStyle
 import com.daysy.app.domain.WidgetAlignment
 import com.daysy.app.domain.WidgetConfig
+import com.daysy.app.domain.WidgetLayoutCalculator
+import com.daysy.app.domain.WidgetLayoutSpec
 import com.daysy.app.ui.theme.resolveWidgetSurfaceColors
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 
 class DaysyWidget : GlanceAppWidget() {
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(SIZE_1X1, SIZE_2X1, SIZE_2X2, SIZE_4X2)
-    )
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appContext = context.applicationContext
@@ -186,9 +186,7 @@ private fun WidgetContent(
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
     val orderedSlots = config.formatSlots.sortedBy { it.order }
-    val is1x1 = size.width < 120.dp && size.height < 120.dp
-    val is2x1 = !is1x1 && size.height < 120.dp
-    val is4x2 = size.width >= 240.dp && size.height >= 120.dp
+    val layout = WidgetLayoutCalculator.layoutFor(size.width.value, size.height.value)
 
     val horizontalAlignment = if (config.alignment == WidgetAlignment.CENTER) {
         Alignment.Horizontal.CenterHorizontally
@@ -208,41 +206,47 @@ private fun WidgetContent(
             slot = it,
             now = now,
             timeZone = timeZone,
-            forceCompactForSmallWidget = is1x1
+            forceCompactForSmallWidget = layout.is1x1,
+            preferLongUnits = layout.preferLongUnits
         )
     }
 
     Box(
         modifier = baseModifier
             .clickable(actionStartActivity(openAppIntent))
-            .padding(if (is1x1) 10.dp else 14.dp),
+            .padding(
+                horizontal = layout.horizontalPaddingDp.dp,
+                vertical = layout.verticalPaddingDp.dp
+            ),
         contentAlignment = if (config.alignment == WidgetAlignment.CENTER) {
             Alignment.Center
         } else {
             Alignment.CenterStart
         }
     ) {
-        if (is1x1) {
+        if (layout.is1x1) {
             SmallBadgeLayout(
                 title = event.title,
                 showTitle = config.showTitle,
                 hero = heroFormatted,
                 palette = palette,
                 horizontalAlignment = horizontalAlignment,
-                textAlign = textAlign
+                textAlign = textAlign,
+                layout = layout
             )
         } else {
-            val secondarySlots = orderedSlots.drop(1).let { rest ->
-                if (is2x1) rest.take(1) else rest
-            }.map { slot ->
-                FormatEngine.format(
-                    event = event,
-                    slot = slot,
-                    now = now,
-                    timeZone = timeZone,
-                    forceCompactForSmallWidget = false
-                )
-            }
+            val secondarySlots = orderedSlots.drop(1)
+                .take(layout.maxSecondaryLines)
+                .map { slot ->
+                    FormatEngine.format(
+                        event = event,
+                        slot = slot,
+                        now = now,
+                        timeZone = timeZone,
+                        forceCompactForSmallWidget = false,
+                        preferLongUnits = layout.preferLongUnits
+                    )
+                }
             ExpandedWidgetLayout(
                 event = event,
                 config = config,
@@ -251,8 +255,7 @@ private fun WidgetContent(
                 palette = palette,
                 horizontalAlignment = horizontalAlignment,
                 textAlign = textAlign,
-                isWide = is4x2,
-                isCompactHeight = is2x1
+                layout = layout
             )
         }
     }
@@ -299,18 +302,30 @@ private fun SmallBadgeLayout(
     hero: FormattedDuration?,
     palette: ResolvedGlancePalette,
     horizontalAlignment: Alignment.Horizontal,
-    textAlign: TextAlign
+    textAlign: TextAlign,
+    layout: WidgetLayoutSpec
 ) {
+    val heroText = hero?.text ?: "—"
+    val type = WidgetLayoutCalculator.typographyFor(
+        layout = layout,
+        heroText = heroText,
+        directionText = null,
+        secondaryCount = 0,
+        showTitle = showTitle,
+        showTargetDate = false,
+        showProgressBar = false
+    )
+
     Column(
         modifier = GlanceModifier.fillMaxWidth(),
         verticalAlignment = Alignment.Vertical.CenterVertically,
         horizontalAlignment = horizontalAlignment
     ) {
         Text(
-            text = hero?.text ?: "—",
+            text = heroText,
             style = TextStyle(
                 color = palette.onSurface,
-                fontSize = 18.sp,
+                fontSize = type.heroSp.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = textAlign
             ),
@@ -322,7 +337,7 @@ private fun SmallBadgeLayout(
                 text = title,
                 style = TextStyle(
                     color = palette.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    fontSize = type.titleSp.sp,
                     textAlign = textAlign
                 ),
                 maxLines = 1
@@ -340,9 +355,9 @@ private fun ExpandedWidgetLayout(
     palette: ResolvedGlancePalette,
     horizontalAlignment: Alignment.Horizontal,
     textAlign: TextAlign,
-    isWide: Boolean,
-    isCompactHeight: Boolean
+    layout: WidgetLayoutSpec
 ) {
+    val heroText = hero?.text ?: "—"
     val directionText = when (hero?.directionLabel) {
         DirectionLabel.LEFT -> "left"
         DirectionLabel.AGO -> "ago"
@@ -350,13 +365,26 @@ private fun ExpandedWidgetLayout(
     }
     val dateLabel = formatShortDate(event.targetDateTime)
 
+    val hasHeaderRow = config.showTitle || (config.showTargetDate && !layout.isCompactHeight)
+    val hasBottomDate = config.showTargetDate && !layout.isCompactHeight && !(layout.isWide && config.showTitle)
+    val hasProgress = config.showProgressBar && hero?.progress != null
+    val type = WidgetLayoutCalculator.typographyFor(
+        layout = layout,
+        heroText = heroText,
+        directionText = directionText,
+        secondaryCount = secondary.size,
+        showTitle = config.showTitle,
+        showTargetDate = config.showTargetDate,
+        showProgressBar = hasProgress
+    )
+
     Column(
         modifier = GlanceModifier.fillMaxSize(),
         verticalAlignment = Alignment.Vertical.CenterVertically,
         horizontalAlignment = horizontalAlignment
     ) {
-        if (config.showTitle || (config.showTargetDate && !isCompactHeight)) {
-            if (isWide && config.showTitle && config.showTargetDate) {
+        if (hasHeaderRow) {
+            if (layout.isWide && config.showTitle && config.showTargetDate) {
                 Row(
                     modifier = GlanceModifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Vertical.CenterVertically
@@ -365,7 +393,7 @@ private fun ExpandedWidgetLayout(
                         text = event.title,
                         style = TextStyle(
                             color = palette.onSurfaceVariant,
-                            fontSize = 13.sp,
+                            fontSize = type.titleSp.sp,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Start
                         ),
@@ -377,7 +405,7 @@ private fun ExpandedWidgetLayout(
                         text = dateLabel,
                         style = TextStyle(
                             color = palette.onSurfaceVariant,
-                            fontSize = 11.sp,
+                            fontSize = type.dateSp.sp,
                             textAlign = TextAlign.End
                         ),
                         maxLines = 1
@@ -388,14 +416,14 @@ private fun ExpandedWidgetLayout(
                     text = event.title,
                     style = TextStyle(
                         color = palette.onSurfaceVariant,
-                        fontSize = if (isCompactHeight) 11.sp else 13.sp,
+                        fontSize = type.titleSp.sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = textAlign
                     ),
                     maxLines = 1
                 )
             }
-            Spacer(modifier = GlanceModifier.height(if (isCompactHeight) 2.dp else 4.dp))
+            Spacer(modifier = GlanceModifier.height(if (layout.isCompactHeight) 2.dp else 4.dp))
         }
 
         Row(
@@ -403,14 +431,10 @@ private fun ExpandedWidgetLayout(
             horizontalAlignment = horizontalAlignment
         ) {
             Text(
-                text = hero?.text ?: "—",
+                text = heroText,
                 style = TextStyle(
                     color = palette.onSurface,
-                    fontSize = when {
-                        isWide -> 34.sp
-                        isCompactHeight -> 24.sp
-                        else -> 28.sp
-                    },
+                    fontSize = type.heroSp.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = textAlign
                 ),
@@ -422,7 +446,7 @@ private fun ExpandedWidgetLayout(
                     text = directionText,
                     style = TextStyle(
                         color = palette.accent,
-                        fontSize = 12.sp,
+                        fontSize = type.directionSp.sp,
                         fontWeight = FontWeight.Medium
                     ),
                     maxLines = 1
@@ -431,25 +455,25 @@ private fun ExpandedWidgetLayout(
         }
 
         secondary.forEach { line ->
-            Spacer(modifier = GlanceModifier.height(2.dp))
+            Spacer(modifier = GlanceModifier.height(if (layout.isCompactHeight) 1.dp else 2.dp))
             Text(
                 text = line.text,
                 style = TextStyle(
                     color = palette.onSurfaceVariant,
-                    fontSize = if (isCompactHeight) 11.sp else 12.sp,
+                    fontSize = type.secondarySp.sp,
                     textAlign = textAlign
                 ),
                 maxLines = 1
             )
         }
 
-        if (config.showTargetDate && !isCompactHeight && !(isWide && config.showTitle)) {
+        if (hasBottomDate) {
             Spacer(modifier = GlanceModifier.height(4.dp))
             Text(
                 text = dateLabel,
                 style = TextStyle(
                     color = palette.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    fontSize = type.dateSp.sp,
                     textAlign = textAlign
                 ),
                 maxLines = 1
@@ -457,8 +481,8 @@ private fun ExpandedWidgetLayout(
         }
 
         val progress = hero?.progress
-        if (config.showProgressBar && progress != null) {
-            Spacer(modifier = GlanceModifier.height(if (isCompactHeight) 4.dp else 8.dp))
+        if (hasProgress && progress != null) {
+            Spacer(modifier = GlanceModifier.height(if (layout.isCompactHeight) 4.dp else 6.dp))
             LinearProgressIndicator(
                 progress = progress.coerceIn(0f, 1f),
                 modifier = GlanceModifier.fillMaxWidth().height(6.dp),

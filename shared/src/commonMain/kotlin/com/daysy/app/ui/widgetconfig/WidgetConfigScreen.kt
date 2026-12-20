@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +51,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.daysy.app.domain.DirectionMode
 import com.daysy.app.domain.DisplayStyle
 import com.daysy.app.domain.Event
 import com.daysy.app.domain.FormatPreset
@@ -57,6 +60,7 @@ import com.daysy.app.domain.FormatSlot
 import com.daysy.app.domain.SurfaceStyle
 import com.daysy.app.domain.TimeUnitToken
 import com.daysy.app.domain.WidgetAlignment
+import com.daysy.app.domain.WidgetLayoutCalculator
 import com.daysy.app.ui.components.DaysyProgressBar
 import com.daysy.app.ui.home.formatTargetDate
 import com.daysy.app.ui.theme.resolveWidgetSurfaceColors
@@ -264,12 +268,12 @@ private fun WidgetLivePreviewSection(
         WidgetPreviewSize.SIZE_4X2 -> null
         WidgetPreviewSize.SIZE_2X2 -> 184.dp
         WidgetPreviewSize.SIZE_2X1 -> 208.dp
-        WidgetPreviewSize.SIZE_1X1 -> 124.dp
+        WidgetPreviewSize.SIZE_1X1 -> 112.dp
     }
     val previewHeight: Dp = when (state.previewSize) {
-        WidgetPreviewSize.SIZE_4X2 -> 152.dp
-        WidgetPreviewSize.SIZE_2X2 -> 168.dp
-        WidgetPreviewSize.SIZE_2X1 -> 96.dp
+        WidgetPreviewSize.SIZE_4X2 -> 168.dp
+        WidgetPreviewSize.SIZE_2X2 -> 184.dp
+        WidgetPreviewSize.SIZE_2X1 -> 104.dp
         WidgetPreviewSize.SIZE_1X1 -> 112.dp
     }
 
@@ -294,7 +298,7 @@ private fun WidgetLivePreviewSection(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
                 .background(Brush.linearGradient(backdropColors))
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(horizontal = 20.dp, vertical = 20.dp),
             contentAlignment = Alignment.Center
         ) {
             val widgetModifier = if (previewWidth != null) {
@@ -309,76 +313,175 @@ private fun WidgetLivePreviewSection(
                 color = Color(surfaceColors.background),
                 border = surfaceColors.borderArgb?.let { BorderStroke(1.dp, Color(it)) }
             ) {
-                val visibleSlots = when (state.previewSize) {
-                    WidgetPreviewSize.SIZE_1X1 -> state.formatSlots.take(1)
-                    WidgetPreviewSize.SIZE_2X1 -> state.formatSlots.take(2)
-                    else -> state.formatSlots
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            horizontal = if (state.previewSize == WidgetPreviewSize.SIZE_1X1) 12.dp else 18.dp,
-                            vertical = if (state.previewSize == WidgetPreviewSize.SIZE_2X1) 12.dp else 16.dp
-                        ),
-                    horizontalAlignment = horizontalAlign,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    if (state.showTitle && state.previewSize != WidgetPreviewSize.SIZE_1X1) {
-                        Text(
-                            text = event?.title ?: "Select an event",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color(surfaceColors.onSurface),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = textAlign
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val layout = WidgetLayoutCalculator.layoutFor(maxWidth.value, maxHeight.value)
+                    val heroSlot = state.formatSlots.firstOrNull()
+                    val heroText = heroSlot?.let { previewTextForSlot(it) } ?: "—"
+                    val secondaryTexts = state.formatSlots
+                        .drop(1)
+                        .take(layout.maxSecondaryLines)
+                        .map(previewTextForSlot)
+                    val directionText = if (!layout.is1x1 && event != null) {
+                        when (event.directionMode) {
+                            DirectionMode.COUNTDOWN -> "left"
+                            DirectionMode.COUNT_UP -> "ago"
+                            DirectionMode.AUTO -> null
+                        }
+                    } else {
+                        null
                     }
+                    val hasHeaderRow = !layout.is1x1 && (state.showTitle || (state.showTargetDate && !layout.isCompactHeight))
+                    val hasBottomDate = !layout.is1x1 && state.showTargetDate && event != null &&
+                        !layout.isCompactHeight && !(layout.isWide && state.showTitle)
+                    val hasProgress = !layout.is1x1 && state.showProgressBar
+                    val type = WidgetLayoutCalculator.typographyFor(
+                        layout = layout,
+                        heroText = heroText,
+                        directionText = directionText,
+                        secondaryCount = secondaryTexts.size,
+                        showTitle = state.showTitle,
+                        showTargetDate = state.showTargetDate && event != null,
+                        showProgressBar = hasProgress
+                    )
 
-                    visibleSlots.forEachIndexed { index, slot ->
-                        Text(
-                            text = previewTextForSlot(slot),
-                            style = if (index == 0) {
-                                if (state.previewSize == WidgetPreviewSize.SIZE_1X1) {
-                                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                                } else {
-                                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                horizontal = layout.horizontalPaddingDp.dp,
+                                vertical = layout.verticalPaddingDp.dp
+                            ),
+                        horizontalAlignment = horizontalAlign,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        if (hasHeaderRow) {
+                            if (layout.isWide && state.showTitle && state.showTargetDate && event != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = event.title,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = type.titleSp.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = Color(surfaceColors.onSurfaceVariant),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = formatTargetDate(event.targetDateTime.date),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = type.dateSp.sp),
+                                        color = Color(surfaceColors.onSurfaceVariant),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.End
+                                    )
                                 }
-                            } else {
-                                MaterialTheme.typography.bodyMedium
-                            },
-                            color = if (index == 0) {
-                                Color(surfaceColors.accent)
-                            } else {
-                                Color(surfaceColors.onSurfaceVariant)
-                            },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = textAlign
-                        )
-                    }
+                            } else if (state.showTitle) {
+                                Text(
+                                    text = event?.title ?: "Select an event",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = type.titleSp.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = Color(surfaceColors.onSurfaceVariant),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = textAlign
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(if (layout.isCompactHeight) 2.dp else 4.dp))
+                        }
 
-                    if (state.showTargetDate && event != null && state.previewSize != WidgetPreviewSize.SIZE_1X1 && state.previewSize != WidgetPreviewSize.SIZE_2X1) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = formatTargetDate(event.targetDateTime.date),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(surfaceColors.onSurfaceVariant),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = textAlign
-                        )
-                    }
+                        if (layout.is1x1) {
+                            Text(
+                                text = heroText,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = type.heroSp.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = Color(surfaceColors.onSurface),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = textAlign
+                            )
+                            if (state.showTitle && event != null) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = event.title,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = type.titleSp.sp),
+                                    color = Color(surfaceColors.onSurfaceVariant),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = textAlign
+                                )
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = heroText,
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontSize = type.heroSp.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color(surfaceColors.onSurface),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = textAlign
+                                )
+                                if (directionText != null) {
+                                    Text(
+                                        text = directionText,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = type.directionSp.sp,
+                                            fontWeight = FontWeight.Medium
+                                        ),
+                                        color = Color(surfaceColors.accent),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
 
-                    if (state.showProgressBar && state.previewSize != WidgetPreviewSize.SIZE_1X1 && state.previewSize != WidgetPreviewSize.SIZE_2X1) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        DaysyProgressBar(
-                            progress = 0.45f,
-                            trackColor = Color(surfaceColors.progressTrack),
-                            fillColor = Color(surfaceColors.accent)
-                        )
+                            secondaryTexts.forEach { line ->
+                                Spacer(modifier = Modifier.height(if (layout.isCompactHeight) 1.dp else 2.dp))
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = type.secondarySp.sp),
+                                    color = Color(surfaceColors.onSurfaceVariant),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = textAlign
+                                )
+                            }
+
+                            if (hasBottomDate && event != null) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = formatTargetDate(event.targetDateTime.date),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = type.dateSp.sp),
+                                    color = Color(surfaceColors.onSurfaceVariant),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = textAlign
+                                )
+                            }
+
+                            if (hasProgress) {
+                                Spacer(modifier = Modifier.height(if (layout.isCompactHeight) 4.dp else 6.dp))
+                                DaysyProgressBar(
+                                    progress = 0.45f,
+                                    trackColor = Color(surfaceColors.progressTrack),
+                                    fillColor = Color(surfaceColors.accent)
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -10,6 +10,7 @@ enum class DirectionMode {
 }
 
 enum class DisplayStyle {
+    AUTO,
     COMPACT_UNITS,
     LONG_UNITS,
     NUMERIC

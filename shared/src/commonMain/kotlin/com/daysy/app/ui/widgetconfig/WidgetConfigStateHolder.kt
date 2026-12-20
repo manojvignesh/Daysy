@@ -13,6 +13,7 @@ import com.daysy.app.domain.SurfaceStyle
 import com.daysy.app.domain.TimeUnitToken
 import com.daysy.app.domain.WidgetAlignment
 import com.daysy.app.domain.WidgetConfig
+import com.daysy.app.domain.WidgetLayoutCalculator
 import com.daysy.app.domain.patternFromUnits
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -160,7 +161,7 @@ class WidgetConfigStateHolder(
             selectedPreset = preset,
             isCustom = false,
             customUnits = parseUnits(preset.pattern),
-            displayStyle = DisplayStyle.COMPACT_UNITS,
+            displayStyle = DisplayStyle.AUTO,
             showDecimals = false,
             liveOutput = "",
             decimalsEnabled = false
@@ -348,12 +349,14 @@ class WidgetConfigStateHolder(
         val event = current.availableEvents.firstOrNull { it.id == current.selectedEventId }
             ?: return "—"
         val forceCompact = current.previewSize == WidgetPreviewSize.SIZE_1X1
+        val preferLongUnits = current.previewSize == WidgetPreviewSize.SIZE_4X2
         return FormatEngine.format(
             event = event,
             slot = slot,
             now = clock(),
             timeZone = timeZoneProvider(),
-            forceCompactForSmallWidget = forceCompact
+            forceCompactForSmallWidget = forceCompact,
+            preferLongUnits = preferLongUnits
         ).text
     }
 
@@ -393,7 +396,8 @@ class WidgetConfigStateHolder(
                 slot = previewSlot,
                 now = clock(),
                 timeZone = timeZoneProvider(),
-                forceCompactForSmallWidget = uiState.previewSize == WidgetPreviewSize.SIZE_1X1
+                forceCompactForSmallWidget = uiState.previewSize == WidgetPreviewSize.SIZE_1X1,
+                preferLongUnits = uiState.previewSize == WidgetPreviewSize.SIZE_4X2
             ).text
         }
 
@@ -407,7 +411,7 @@ class WidgetConfigStateHolder(
     private fun defaultPrimarySlot(): FormatSlot = FormatSlot(
         id = idGenerator(),
         pattern = FormatPreset.WEEKS_DAYS.pattern,
-        displayStyle = DisplayStyle.COMPACT_UNITS,
+        displayStyle = DisplayStyle.AUTO,
         showDecimals = false,
         order = 0
     )
@@ -444,6 +448,7 @@ internal fun humanReadableFormatSummary(slot: FormatSlot): String {
         }
     }
     val style = when (slot.displayStyle) {
+        DisplayStyle.AUTO -> "Auto"
         DisplayStyle.COMPACT_UNITS -> "Compact"
         DisplayStyle.LONG_UNITS -> "Long"
         DisplayStyle.NUMERIC -> "Numeric"

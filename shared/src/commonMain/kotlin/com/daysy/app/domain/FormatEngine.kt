@@ -21,7 +21,8 @@ object FormatEngine {
         slot: FormatSlot,
         now: LocalDateTime,
         timeZone: TimeZone,
-        forceCompactForSmallWidget: Boolean = false
+        forceCompactForSmallWidget: Boolean = false,
+        preferLongUnits: Boolean = false
     ): FormattedDuration {
         val progress = DurationMath.progress(event.startDateTime, event.targetDateTime, now)
         val parseResult = PatternParser.parse(slot.pattern)
@@ -34,10 +35,19 @@ object FormatEngine {
         }
 
         val pattern = parseResult.pattern
-        val effectiveStyle = if (forceCompactForSmallWidget && slot.displayStyle == DisplayStyle.LONG_UNITS) {
-            DisplayStyle.COMPACT_UNITS
-        } else {
-            slot.displayStyle
+        val effectiveStyle = when (slot.displayStyle) {
+            DisplayStyle.AUTO -> if (preferLongUnits && !forceCompactForSmallWidget) {
+                DisplayStyle.LONG_UNITS
+            } else {
+                DisplayStyle.COMPACT_UNITS
+            }
+            DisplayStyle.LONG_UNITS -> if (forceCompactForSmallWidget) {
+                DisplayStyle.COMPACT_UNITS
+            } else {
+                DisplayStyle.LONG_UNITS
+            }
+            DisplayStyle.COMPACT_UNITS -> DisplayStyle.COMPACT_UNITS
+            DisplayStyle.NUMERIC -> DisplayStyle.NUMERIC
         }
 
         val effectiveTargetDateTime = if (event.hasExplicitHour) {
@@ -246,14 +256,14 @@ object FormatEngine {
 
     private fun formatSingleWhole(value: Long, token: ParsedToken, style: DisplayStyle): String =
         when (style) {
-            DisplayStyle.COMPACT_UNITS -> "$value${compactSuffix(token.unit)}"
+            DisplayStyle.AUTO, DisplayStyle.COMPACT_UNITS -> "$value${compactSuffix(token.unit)}"
             DisplayStyle.LONG_UNITS -> "$value ${longUnit(token.unit, isSingular = value == 1L)}"
             DisplayStyle.NUMERIC -> value.toString().padStart(token.padWidth, '0')
         }
 
     private fun formatSingleDecimal(formattedValue: String, token: ParsedToken, style: DisplayStyle): String =
         when (style) {
-            DisplayStyle.COMPACT_UNITS -> "$formattedValue${compactSuffix(token.unit)}"
+            DisplayStyle.AUTO, DisplayStyle.COMPACT_UNITS -> "$formattedValue${compactSuffix(token.unit)}"
             DisplayStyle.LONG_UNITS -> "$formattedValue ${longUnit(token.unit, isSingular = false)}"
             DisplayStyle.NUMERIC -> formattedValue
         }
@@ -263,7 +273,7 @@ object FormatEngine {
         values: List<Long>,
         style: DisplayStyle
     ): String = when (style) {
-        DisplayStyle.COMPACT_UNITS -> pattern.tokens.zip(values).joinToString(" ") { (token, value) ->
+        DisplayStyle.AUTO, DisplayStyle.COMPACT_UNITS -> pattern.tokens.zip(values).joinToString(" ") { (token, value) ->
             "$value${compactSuffix(token.unit)}"
         }
         DisplayStyle.LONG_UNITS -> pattern.tokens.zip(values).joinToString(" ") { (token, value) ->

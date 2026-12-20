@@ -120,9 +120,10 @@ private fun FormatSlotSheetContent(
     onConfirm: () -> Unit
 ) {
     val styleOptions = listOf(
-        DisplayStyle.COMPACT_UNITS to "Compact",
-        DisplayStyle.LONG_UNITS to "Long",
-        DisplayStyle.NUMERIC to "Numeric"
+        DisplayStyle.AUTO to "Auto",
+        DisplayStyle.COMPACT_UNITS to "Short",
+        DisplayStyle.LONG_UNITS to "Full",
+        DisplayStyle.NUMERIC to "Num"
     )
 
     Column(
@@ -226,7 +227,7 @@ private fun FormatSlotSheetContent(
                             index = index,
                             count = styleOptions.size
                         ),
-                        label = { Text(label) }
+                        label = { Text(label, maxLines = 1) }
                     )
                 }
             }
