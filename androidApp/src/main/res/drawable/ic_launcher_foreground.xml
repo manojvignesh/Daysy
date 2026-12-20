@@ -1,0 +1,32 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimal rounded calendar / milestone card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,34h40c4.4,0 8,3.6 8,8v30c0,4.4 -3.6,8 -8,8H34c-4.4,0 -8,-3.6 -8,-8V42c0,-4.4 3.6,-8 8,-8z" />
+    <!-- Top header band -->
+    <path
+        android:fillColor="#FFE9E3"
+        android:pathData="M34,34h40c4.4,0 8,3.6 8,8v6H26v-6c0,-4.4 3.6,-8 8,-8z" />
+    <!-- Left binding ring -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42,27h4c1.7,0 3,1.3 3,3v9c0,1.7 -1.3,3 -3,3h-4c-1.7,0 -3,-1.3 -3,-3v-9c0,-1.7 1.3,-3 3,-3z" />
+    <!-- Right binding ring -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62,27h4c1.7,0 3,1.3 3,3v9c0,1.7 -1.3,3 -3,3h-4c-1.7,0 -3,-1.3 -3,-3v-9c0,-1.7 1.3,-3 3,-3z" />
+    <!-- Minimal "D" / day indicator dot + bar -->
+    <path
+        android:fillColor="#953216"
+        android:pathData="M38,57h12v12H38z" />
+    <path
+        android:fillColor="#D97706"
+        android:pathData="M56,57h14v5H56z" />
+    <path
+        android:fillColor="#DEC0B8"
+        android:pathData="M56,64h10v5H56z" />
+</vector>

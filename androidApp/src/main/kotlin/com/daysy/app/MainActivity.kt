@@ -1,6 +1,7 @@
 package com.daysy.app
 
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -27,6 +28,7 @@ import com.daysy.app.ui.home.EventsHomeStateHolder
 import com.daysy.app.ui.theme.DaysyTheme
 import com.daysy.app.ui.widgetconfig.WidgetConfigScreen
 import com.daysy.app.ui.widgetconfig.WidgetConfigStateHolder
+import com.daysy.app.widget.DaysyWidgetReceiver
 import kotlinx.coroutines.launch
 
 sealed interface AppRoute {
@@ -136,8 +138,20 @@ private fun DaysyNavHost(
         )
     }
 
+    val context = LocalContext.current
     val currentRoute = backStack.last()
     var activeWidgetRoute by remember { mutableStateOf<AppRoute.WidgetConfig?>(null) }
+
+    suspend fun resolveTargetWidgetId(): Int {
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, DaysyWidgetReceiver::class.java))
+        if (ids.isEmpty()) return DEFAULT_PREVIEW_WIDGET_ID
+        val unconfigured = ids.firstOrNull { id ->
+            val cfg = container.widgetConfigRepository.getByWidgetId(id)
+            cfg == null || cfg.eventId == null
+        }
+        return unconfigured ?: ids.first()
+    }
 
     fun pop() {
         if (backStack.size > 1) {
@@ -160,12 +174,15 @@ private fun DaysyNavHost(
                 onAddEvent = { backStack.add(AppRoute.EventEditor(eventId = null)) },
                 onEventClick = { eventId -> backStack.add(AppRoute.EventEditor(eventId = eventId)) },
                 onOpenWidgetConfig = {
-                    backStack.add(
-                        AppRoute.WidgetConfig(
-                            appWidgetId = DEFAULT_PREVIEW_WIDGET_ID,
-                            initialEventId = state.cards.firstOrNull()?.eventId
+                    scope.launch {
+                        val targetWidgetId = resolveTargetWidgetId()
+                        backStack.add(
+                            AppRoute.WidgetConfig(
+                                appWidgetId = targetWidgetId,
+                                initialEventId = state.cards.firstOrNull()?.eventId
+                            )
                         )
-                    )
+                    }
                 }
             )
         }
@@ -181,7 +198,7 @@ private fun DaysyNavHost(
                 onSave = {
                     scope.launch {
                         val savedId = editorStateHolder.save() ?: return@launch
-                        container.onWidgetsChanged()
+                        container.refreshWidgets()
                         if (currentRoute.returnToWidgetConfig) {
                             widgetConfigStateHolder.onEventCreated(savedId)
                         }
@@ -191,18 +208,27 @@ private fun DaysyNavHost(
                 onDelete = {
                     scope.launch {
                         if (editorStateHolder.delete()) {
-                            container.onWidgetsChanged()
+                            container.refreshWidgets()
                             pop()
                         }
                     }
                 },
                 onConfigureWidget = {
-                    backStack.add(
-                        AppRoute.WidgetConfig(
-                            appWidgetId = DEFAULT_PREVIEW_WIDGET_ID,
-                            initialEventId = currentRoute.eventId
+                    scope.launch {
+                        val eventIdToConfigure = editorStateHolder.save() ?: return@launch
+                        container.refreshWidgets()
+                        val targetWidgetId = resolveTargetWidgetId()
+                        val idx = backStack.lastIndex
+                        if (idx >= 0 && backStack[idx] is AppRoute.EventEditor) {
+                            backStack[idx] = currentRoute.copy(eventId = eventIdToConfigure)
+                        }
+                        backStack.add(
+                            AppRoute.WidgetConfig(
+                                appWidgetId = targetWidgetId,
+                                initialEventId = eventIdToConfigure
+                            )
                         )
-                    )
+                    }
                 },
                 onTitleChange = editorStateHolder::onTitleChange,
                 onSubtitleChange = editorStateHolder::onSubtitleChange,
@@ -233,7 +259,7 @@ private fun DaysyNavHost(
                 onApply = {
                     scope.launch {
                         widgetConfigStateHolder.apply()
-                        container.onWidgetsChanged()
+                        container.refreshWidgets()
                         pop()
                     }
                 },

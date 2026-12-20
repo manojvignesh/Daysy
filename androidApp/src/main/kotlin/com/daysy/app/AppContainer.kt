@@ -30,10 +30,14 @@ class AppContainer(context: Context) {
     val eventRepository: EventRepository = SqlDelightEventRepository(database)
     val widgetConfigRepository: WidgetConfigRepository = SqlDelightWidgetConfigRepository(database)
 
+    suspend fun refreshWidgets() {
+        DaysyWidget().updateAll(appContext)
+        WidgetRefreshScheduler.reschedule(appContext)
+    }
+
     var onWidgetsChanged: () -> Unit = {
         appScope.launch {
-            DaysyWidget().updateAll(appContext)
-            WidgetRefreshScheduler.reschedule(appContext)
+            refreshWidgets()
         }
     }
 

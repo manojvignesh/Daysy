@@ -36,7 +36,9 @@ class WidgetConfigActivity : ComponentActivity() {
         val appWidgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
-        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        )?.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+            ?: intent?.data?.lastPathSegment?.toIntOrNull()
+            ?: AppWidgetManager.INVALID_APPWIDGET_ID
 
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
             finish()
@@ -87,7 +89,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             onApply = {
                                 scope.launch {
                                     widgetConfigStateHolder.apply()
-                                    container.onWidgetsChanged()
+                                    container.refreshWidgets()
                                     val resultValue = Intent().putExtra(
                                         AppWidgetManager.EXTRA_APPWIDGET_ID,
                                         appWidgetId
@@ -131,7 +133,7 @@ class WidgetConfigActivity : ComponentActivity() {
                             onSave = {
                                 scope.launch {
                                     val savedId = editorStateHolder.save() ?: return@launch
-                                    container.onWidgetsChanged()
+                                    container.refreshWidgets()
                                     widgetConfigStateHolder.onEventCreated(savedId)
                                     route = WidgetConfigRoute.CONFIG
                                 }
