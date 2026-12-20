@@ -311,7 +311,7 @@ adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
 
 1. Branch off `main`, make your changes, and run `./scripts/verify.sh`.
 2. Open a Pull Request — `.github/workflows/ci.yml` automatically runs unit tests, builds the debug APK, and uploads it as a PR artifact.
-3. Merging into `main` triggers `.github/workflows/release.yml`, which tags the next version (`./scripts/next_release_tag.sh`), attaches `Daysy-<tag>-debug.apk`, and publishes a GitHub Release with auto-generated release notes.
+3. Merging into `main` triggers `.github/workflows/release.yml`, which runs `./scripts/build_release.sh`, tags the next version (`./scripts/next_release_tag.sh`), attaches the release APK (`Daysy-<tag>-release.apk` if signing secrets are configured, otherwise `Daysy-<tag>-release-unsigned.apk`), and publishes a GitHub Release with auto-generated release notes.
 
 Before sending a PR, please review [AGENTS.md](AGENTS.md) — especially the **Widget & Live Preview Parity** rule (always update `DaysyWidget.kt` and `WidgetConfigScreen.kt` together through `WidgetLayoutCalculator`).
 
