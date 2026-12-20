@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 
 class WidgetRefreshWorker(
     appContext: Context,
@@ -15,7 +16,9 @@ class WidgetRefreshWorker(
             DaysyWidget().updateAll(applicationContext)
             WidgetRefreshScheduler.reschedule(applicationContext)
             Result.success()
-        } catch (t: Throwable) {
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
             Result.retry()
         }
     }
