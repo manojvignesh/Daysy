@@ -14,7 +14,7 @@
 ## Git, PR & Release Workflow
 - **`main` is PR-only**: never push directly to `main`. Create a feature/fix branch, commit changes, and open a Pull Request into `main`.
 - **CI check**: every PR to `main` runs `.github/workflows/ci.yml` (`./scripts/verify.sh`). Wait for it to pass before merging.
-- **Automated releases**: `androidApp/build.gradle.kts` is the single source of truth for `versionName` and `versionCode`. `.github/workflows/release.yml` triggers only when `androidApp/build.gradle.kts` changes on `main` (or via `workflow_dispatch`), reads `versionName`, skips if tag `v<versionName>` already exists, otherwise runs `./scripts/build_release.sh`, attaches the release APK (`Daysy-<tag>-release.apk` when signing secrets are set, or `Daysy-<tag>-release-unsigned.apk`), and publishes a GitHub Release with auto-generated release notes. Never publish debug APKs in releases.
+- **Automated releases**: `androidApp/build.gradle.kts` is the single source of truth for `versionName` and `versionCode`—bump both only when cutting a release (or run `./scripts/bump_version.sh vX.Y.Z`). `.github/workflows/release.yml` triggers only when `androidApp/build.gradle.kts` changes on `main` (or via `workflow_dispatch`), skips if tag `v<versionName>` already exists, otherwise builds and publishes the release APK (`Daysy-<tag>-release.apk` or `-unsigned.apk`) with auto-generated notes. Never publish debug APKs in releases.
 
 ## Code & Testing
 - Keep platform-agnostic logic (domain math, formatting, layout specs, state holders, Compose UI) in `:shared/src/commonMain`.
