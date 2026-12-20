@@ -67,6 +67,10 @@ jobs:
           TAG="$(./scripts/next_release_tag.sh "$BUMP")"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
+      - name: Bump version in code
+        run: |
+          ./scripts/bump_version.sh "${{ steps.version.outputs.tag }}"
+
       - name: Run unit tests & build release APK
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
