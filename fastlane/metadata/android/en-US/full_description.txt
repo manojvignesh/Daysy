@@ -1,0 +1,12 @@
+Daysy is a clean, offline-first countdown and count-up app designed around minimalist, native Android home screen widgets.
+
+Track milestones across years, months, weeks, days, and hours with no clutter, no accounts, no ads, and zero network permissions.
+
+Features:
+* Create countdown, count-up, and auto-switching events with optional start dates for progress tracking.
+* Stack multiple format slots on a single widget using human-readable presets or custom unit combinations (years, months, weeks, days, hours).
+* Choose Compact, Long, or Numeric display styles, with optional decimals on single-unit totals.
+* Curated native widget surfaces: Material You Dynamic, Light, Dark, and translucent Glass.
+* Responsive Jetpack Glance widgets for 1x1, 2x1, 2x2, and 4x2+ home screen layouts.
+* Battery-friendly refresh scheduling: updates once daily at local midnight, or hourly only when an active widget displays hours.
+* Completely local and private—no internet permission, no trackers, no cloud sync.

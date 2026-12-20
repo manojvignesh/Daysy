@@ -1,0 +1,1 @@
+Minimal countdown and count-up app with customizable native widgets
