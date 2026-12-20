@@ -1,0 +1,122 @@
+CREATE TABLE events (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    subtitle TEXT,
+    target_date_time TEXT NOT NULL,
+    has_explicit_hour INTEGER NOT NULL,
+    start_date_time TEXT,
+    direction_mode TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE widget_configs (
+    app_widget_id INTEGER NOT NULL PRIMARY KEY,
+    event_id TEXT REFERENCES events(id) ON DELETE SET NULL,
+    surface_style TEXT NOT NULL,
+    show_title INTEGER NOT NULL,
+    show_target_date INTEGER NOT NULL,
+    show_progress_bar INTEGER NOT NULL,
+    alignment TEXT NOT NULL
+);
+
+CREATE TABLE format_slots (
+    app_widget_id INTEGER NOT NULL REFERENCES widget_configs(app_widget_id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    pattern TEXT NOT NULL,
+    display_style TEXT NOT NULL,
+    show_decimals INTEGER NOT NULL,
+    slot_order INTEGER NOT NULL,
+    PRIMARY KEY (app_widget_id, id)
+);
+
+CREATE INDEX idx_format_slots_widget_order ON format_slots(app_widget_id, slot_order);
+
+-- Events queries
+
+selectAllEvents:
+SELECT * FROM events ORDER BY created_at ASC;
+
+selectEventById:
+SELECT * FROM events WHERE id = ?;
+
+insertEvent:
+INSERT INTO events(
+    id,
+    title,
+    subtitle,
+    target_date_time,
+    has_explicit_hour,
+    start_date_time,
+    direction_mode,
+    created_at,
+    updated_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateEvent:
+UPDATE events SET
+    title = ?,
+    subtitle = ?,
+    target_date_time = ?,
+    has_explicit_hour = ?,
+    start_date_time = ?,
+    direction_mode = ?,
+    created_at = ?,
+    updated_at = ?
+WHERE id = ?;
+
+deleteEventById:
+DELETE FROM events WHERE id = ?;
+
+-- Widget configs queries
+
+selectAllWidgetConfigs:
+SELECT * FROM widget_configs ORDER BY app_widget_id ASC;
+
+selectWidgetConfigById:
+SELECT * FROM widget_configs WHERE app_widget_id = ?;
+
+insertWidgetConfig:
+INSERT INTO widget_configs(
+    app_widget_id,
+    event_id,
+    surface_style,
+    show_title,
+    show_target_date,
+    show_progress_bar,
+    alignment
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+updateWidgetConfig:
+UPDATE widget_configs SET
+    event_id = ?,
+    surface_style = ?,
+    show_title = ?,
+    show_target_date = ?,
+    show_progress_bar = ?,
+    alignment = ?
+WHERE app_widget_id = ?;
+
+deleteWidgetConfigById:
+DELETE FROM widget_configs WHERE app_widget_id = ?;
+
+-- Format slots queries
+
+selectAllFormatSlots:
+SELECT * FROM format_slots ORDER BY app_widget_id ASC, slot_order ASC;
+
+selectFormatSlotsByWidgetId:
+SELECT * FROM format_slots WHERE app_widget_id = ? ORDER BY slot_order ASC;
+
+insertFormatSlot:
+INSERT INTO format_slots(
+    app_widget_id,
+    id,
+    pattern,
+    display_style,
+    show_decimals,
+    slot_order
+) VALUES (?, ?, ?, ?, ?, ?);
+
+deleteFormatSlotsByWidgetId:
+DELETE FROM format_slots WHERE app_widget_id = ?;
