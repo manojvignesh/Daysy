@@ -3,17 +3,9 @@ name: Release
 on:
   push:
     branches: [main]
+    paths:
+      - androidApp/build.gradle.kts
   workflow_dispatch:
-    inputs:
-      bump:
-        description: Version bump (major, minor, patch)
-        required: false
-        default: patch
-        type: choice
-        options:
-          - patch
-          - minor
-          - major
 
 permissions:
   contents: write
@@ -33,20 +25,43 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Read version from androidApp/build.gradle.kts
+        id: version
+        run: |
+          git fetch --tags --force
+          VERSION="$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' androidApp/build.gradle.kts | head -n 1)"
+          if [[ -z "$VERSION" ]]; then
+            echo "Could not find literal versionName in androidApp/build.gradle.kts" >&2
+            exit 1
+          fi
+          TAG="v${VERSION}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} already exists; skipping release."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "New version detected: ${TAG}"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up JDK 21
+        if: steps.version.outputs.skip != 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Setup Gradle
+        if: steps.version.outputs.skip != 'true'
         uses: gradle/actions/setup-gradle@v4
 
       - name: Make scripts executable
+        if: steps.version.outputs.skip != 'true'
         run: chmod +x gradlew scripts/*.sh
 
       - name: Decode release keystore (if configured)
         id: keystore
+        if: steps.version.outputs.skip != 'true'
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -59,19 +74,8 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Compute next release tag
-        id: version
-        run: |
-          git fetch --tags --force
-          BUMP="${{ github.event.inputs.bump || 'patch' }}"
-          TAG="$(./scripts/next_release_tag.sh "$BUMP")"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Bump version in code
-        run: |
-          ./scripts/bump_version.sh "${{ steps.version.outputs.tag }}"
-
       - name: Run unit tests & build release APK
+        if: steps.version.outputs.skip != 'true'
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -81,6 +85,7 @@ jobs:
 
       - name: Prepare release APK
         id: artifact
+        if: steps.version.outputs.skip != 'true'
         run: |
           TAG="${{ steps.version.outputs.tag }}"
           if [[ -f androidApp/build/outputs/apk/release/androidApp-release.apk ]]; then
@@ -93,6 +98,7 @@ jobs:
           echo "apk=$APK_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release with auto-generated notes
+        if: steps.version.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
