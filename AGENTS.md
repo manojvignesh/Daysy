@@ -11,12 +11,16 @@
 - Use `SizeMode.Exact` on `DaysyWidget` and derive padding/font sizes from the widget's real `dp` bounds — do not hardcode sizes for a single device or launcher grid.
 - Use `DisplayStyle.AUTO` as the default for new format slots so compact/full units adapt to widget width while preserving explicit `COMPACT_UNITS`, `LONG_UNITS`, and `NUMERIC` choices.
 
+## Git, PR & Release Workflow
+- **`main` is PR-only**: never push directly to `main`. Create a feature/fix branch, commit changes, and open a Pull Request into `main`.
+- **CI check**: every PR to `main` runs `.github/workflows/ci.yml` (`./scripts/verify.sh`). Wait for it to pass before merging.
+- **Automated releases**: merging a PR into `main` automatically triggers `.github/workflows/release.yml`, which runs `./scripts/verify.sh`, bumps the semantic tag (`./scripts/next_release_tag.sh`), attaches the built APK, and publishes a GitHub Release with auto-generated release notes.
+
 ## Code & Testing
 - Keep platform-agnostic logic (domain math, formatting, layout specs, state holders, Compose UI) in `:shared/src/commonMain`.
-- Verify changes before finishing:
+- Verify changes before committing:
   ```bash
-  export JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
-  ./gradlew :shared:testDebugUnitTest :androidApp:assembleDebug :androidApp:testDebugUnitTest
+  ./scripts/verify.sh
   ```
 - Make the smallest clean change that solves the task. Avoid unnecessary abstractions or unrelated edits.
 - Commit all changes after verification with a clear, concise commit message.

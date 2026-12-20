@@ -15,6 +15,12 @@
 
   <!-- GitHub Widgets & Status Badges -->
   <p>
+    <a href="https://github.com/manojvignesh/Daysy/actions/workflows/ci.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/manojvignesh/Daysy/ci.yml?branch=main&style=for-the-badge&logo=githubactions&label=CI&labelColor=1B110E" alt="CI status" />
+    </a>
+    <a href="https://github.com/manojvignesh/Daysy/releases/latest">
+      <img src="https://img.shields.io/github/v/release/manojvignesh/Daysy?style=for-the-badge&logo=github&color=B5492B&labelColor=1B110E" alt="Latest release" />
+    </a>
     <a href="https://github.com/manojvignesh/Daysy/stargazers">
       <img src="https://img.shields.io/github/stars/manojvignesh/Daysy?style=for-the-badge&logo=github&color=B5492B&labelColor=1B110E" alt="GitHub stars" />
     </a>
@@ -275,11 +281,8 @@ Daysy/
 git clone https://github.com/manojvignesh/Daysy.git
 cd Daysy
 
-# Point Gradle at JDK 21 (macOS Homebrew example)
-export JAVA_HOME="/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
-
 # Run all unit tests & build the debug APK
-./gradlew :shared:testDebugUnitTest :androidApp:assembleDebug :androidApp:testDebugUnitTest
+./scripts/verify.sh
 
 # Install on a connected device or emulator
 adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
@@ -296,15 +299,21 @@ adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
 - [x] Smart midnight / hourly refresh scheduling + system time-change receivers
 - [x] `SizeMode.Exact` responsive scaling & live preview parity via `WidgetLayoutCalculator`
 - [x] `DisplayStyle.AUTO` (compact on small widgets, full units on wide widgets)
-- [ ] **GitHub Actions CI/CD** — automated unit tests & debug/release APK builds
+- [x] **GitHub Actions CI/CD** — PR verification (`ci.yml`) & automated tagged APK releases (`release.yml`)
 - [ ] **iOS target (`iosApp` + `WidgetKit`)** — reusing `:shared` directly
 - [ ] Optional bundled display typography (`Red Hat Display`, `Instrument Sans`, `Source Code Pro`)
 
 ---
 
-## Contributing
+## Contributing & Releases
 
-Contributions, issues, and feature ideas are welcome! Before sending a PR, please check [AGENTS.md](AGENTS.md) — especially the **Widget & Live Preview Parity** rule (always update `DaysyWidget.kt` and `WidgetConfigScreen.kt` together through `WidgetLayoutCalculator`).
+`main` is protected as **PR-only**:
+
+1. Branch off `main`, make your changes, and run `./scripts/verify.sh`.
+2. Open a Pull Request — `.github/workflows/ci.yml` automatically runs unit tests, builds the debug APK, and uploads it as a PR artifact.
+3. Merging into `main` triggers `.github/workflows/release.yml`, which tags the next version (`./scripts/next_release_tag.sh`), attaches `Daysy-<tag>-debug.apk`, and publishes a GitHub Release with auto-generated release notes.
+
+Before sending a PR, please review [AGENTS.md](AGENTS.md) — especially the **Widget & Live Preview Parity** rule (always update `DaysyWidget.kt` and `WidgetConfigScreen.kt` together through `WidgetLayoutCalculator`).
 
 ---
 

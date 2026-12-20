@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump (major, minor, patch)
+        required: false
+        default: patch
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make scripts executable
+        run: chmod +x gradlew scripts/*.sh
+
+      - name: Run unit tests & build debug APK
+        run: ./scripts/verify.sh
+
+      - name: Compute next release tag
+        id: version
+        run: |
+          git fetch --tags --force
+          BUMP="${{ github.event.inputs.bump || 'patch' }}"
+          TAG="$(./scripts/next_release_tag.sh "$BUMP")"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare release APK
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          cp androidApp/build/outputs/apk/debug/androidApp-debug.apk "Daysy-${TAG}-debug.apk"
+
+      - name: Create GitHub Release with auto-generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          gh release create "$TAG" "Daysy-${TAG}-debug.apk" \
+            --target "$GITHUB_SHA" \
+            --title "Daysy $TAG" \
+            --generate-notes
