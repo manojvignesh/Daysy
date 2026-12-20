@@ -1,0 +1,473 @@
+package com.daysy.app.widget
+
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.LinearProgressIndicator
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import com.daysy.app.DaysyApplication
+import com.daysy.app.MainActivity
+import com.daysy.app.R
+import com.daysy.app.WidgetConfigActivity
+import com.daysy.app.domain.DirectionLabel
+import com.daysy.app.domain.Event
+import com.daysy.app.domain.FormattedDuration
+import com.daysy.app.domain.FormatEngine
+import com.daysy.app.domain.SurfaceStyle
+import com.daysy.app.domain.WidgetAlignment
+import com.daysy.app.domain.WidgetConfig
+import com.daysy.app.ui.theme.resolveWidgetSurfaceColors
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+
+class DaysyWidget : GlanceAppWidget() {
+
+    override val sizeMode: SizeMode = SizeMode.Responsive(
+        setOf(SIZE_1X1, SIZE_2X1, SIZE_2X2, SIZE_4X2)
+    )
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val appContext = context.applicationContext
+        val container = (appContext as DaysyApplication).container
+        val appWidgetId = GlanceAppWidgetManager(appContext).getAppWidgetId(id)
+        val config = container.widgetConfigRepository.getByWidgetId(appWidgetId)
+        val event = config?.eventId?.let { container.eventRepository.getById(it) }
+        val now = container.now()
+        val timeZone = container.timeZone()
+        val isDark = (appContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+
+        provideContent {
+            GlanceTheme {
+                WidgetContent(
+                    context = appContext,
+                    appWidgetId = appWidgetId,
+                    config = config,
+                    event = event,
+                    now = now,
+                    timeZone = timeZone,
+                    isDark = isDark
+                )
+            }
+        }
+    }
+
+    companion object {
+        val SIZE_1X1 = DpSize(70.dp, 70.dp)
+        val SIZE_2X1 = DpSize(140.dp, 70.dp)
+        val SIZE_2X2 = DpSize(140.dp, 140.dp)
+        val SIZE_4X2 = DpSize(280.dp, 140.dp)
+    }
+}
+
+private data class ResolvedGlancePalette(
+    val background: ColorProvider?,
+    val backgroundDrawableRes: Int?,
+    val onSurface: ColorProvider,
+    val onSurfaceVariant: ColorProvider,
+    val accent: ColorProvider,
+    val progressTrack: ColorProvider
+)
+
+@Composable
+private fun resolvePalette(style: SurfaceStyle, isDark: Boolean): ResolvedGlancePalette =
+    when (style) {
+        SurfaceStyle.DYNAMIC -> ResolvedGlancePalette(
+            background = GlanceTheme.colors.widgetBackground,
+            backgroundDrawableRes = null,
+            onSurface = GlanceTheme.colors.onSurface,
+            onSurfaceVariant = GlanceTheme.colors.onSurfaceVariant,
+            accent = GlanceTheme.colors.primary,
+            progressTrack = GlanceTheme.colors.surfaceVariant
+        )
+        SurfaceStyle.LIGHT, SurfaceStyle.DARK -> {
+            val colors = resolveWidgetSurfaceColors(style, isDark)
+            ResolvedGlancePalette(
+                background = ColorProvider(Color(colors.background)),
+                backgroundDrawableRes = null,
+                onSurface = ColorProvider(Color(colors.onSurface)),
+                onSurfaceVariant = ColorProvider(Color(colors.onSurfaceVariant)),
+                accent = ColorProvider(Color(colors.accent)),
+                progressTrack = ColorProvider(Color(colors.progressTrack))
+            )
+        }
+        SurfaceStyle.GLASS -> {
+            val colors = resolveWidgetSurfaceColors(SurfaceStyle.GLASS, isDark)
+            ResolvedGlancePalette(
+                background = null,
+                backgroundDrawableRes = if (isDark) {
+                    R.drawable.widget_glass_bg_dark
+                } else {
+                    R.drawable.widget_glass_bg_light
+                },
+                onSurface = ColorProvider(Color(colors.onSurface)),
+                onSurfaceVariant = ColorProvider(Color(colors.onSurfaceVariant)),
+                accent = ColorProvider(Color(colors.accent)),
+                progressTrack = ColorProvider(Color(colors.progressTrack))
+            )
+        }
+    }
+
+@Composable
+private fun WidgetContent(
+    context: Context,
+    appWidgetId: Int,
+    config: WidgetConfig?,
+    event: Event?,
+    now: LocalDateTime,
+    timeZone: TimeZone,
+    isDark: Boolean
+) {
+    val size = LocalSize.current
+    val style = config?.surfaceStyle ?: SurfaceStyle.DYNAMIC
+    val palette = resolvePalette(style, isDark)
+    val baseModifier = GlanceModifier
+        .fillMaxSize()
+        .let { mod ->
+            val bgDrawable = palette.backgroundDrawableRes
+            val bgColor = palette.background
+            when {
+                bgDrawable != null -> mod.background(ImageProvider(bgDrawable))
+                bgColor != null -> mod.background(bgColor).cornerRadius(28.dp)
+                else -> mod.cornerRadius(28.dp)
+            }
+        }
+
+    if (config == null || event == null) {
+        val configureIntent = Intent(context, WidgetConfigActivity::class.java).apply {
+            action = AppWidgetManager.ACTION_APPWIDGET_CONFIGURE
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        MissingEventContent(
+            modifier = baseModifier.clickable(actionStartActivity(configureIntent)),
+            palette = palette,
+            isTiny = size.width < 120.dp && size.height < 120.dp
+        )
+        return
+    }
+
+    val openAppIntent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    val orderedSlots = config.formatSlots.sortedBy { it.order }
+    val is1x1 = size.width < 120.dp && size.height < 120.dp
+    val is2x1 = !is1x1 && size.height < 120.dp
+    val is4x2 = size.width >= 240.dp && size.height >= 120.dp
+
+    val horizontalAlignment = if (config.alignment == WidgetAlignment.CENTER) {
+        Alignment.Horizontal.CenterHorizontally
+    } else {
+        Alignment.Horizontal.Start
+    }
+    val textAlign = if (config.alignment == WidgetAlignment.CENTER) {
+        TextAlign.Center
+    } else {
+        TextAlign.Start
+    }
+
+    val heroSlot = orderedSlots.firstOrNull()
+    val heroFormatted = heroSlot?.let {
+        FormatEngine.format(
+            event = event,
+            slot = it,
+            now = now,
+            timeZone = timeZone,
+            forceCompactForSmallWidget = is1x1
+        )
+    }
+
+    Box(
+        modifier = baseModifier
+            .clickable(actionStartActivity(openAppIntent))
+            .padding(if (is1x1) 10.dp else 14.dp),
+        contentAlignment = if (config.alignment == WidgetAlignment.CENTER) {
+            Alignment.Center
+        } else {
+            Alignment.CenterStart
+        }
+    ) {
+        if (is1x1) {
+            SmallBadgeLayout(
+                title = event.title,
+                showTitle = config.showTitle,
+                hero = heroFormatted,
+                palette = palette,
+                horizontalAlignment = horizontalAlignment,
+                textAlign = textAlign
+            )
+        } else {
+            val secondarySlots = orderedSlots.drop(1).let { rest ->
+                if (is2x1) rest.take(1) else rest
+            }.map { slot ->
+                FormatEngine.format(
+                    event = event,
+                    slot = slot,
+                    now = now,
+                    timeZone = timeZone,
+                    forceCompactForSmallWidget = false
+                )
+            }
+            ExpandedWidgetLayout(
+                event = event,
+                config = config,
+                hero = heroFormatted,
+                secondary = secondarySlots,
+                palette = palette,
+                horizontalAlignment = horizontalAlignment,
+                textAlign = textAlign,
+                isWide = is4x2,
+                isCompactHeight = is2x1
+            )
+        }
+    }
+}
+
+@Composable
+private fun MissingEventContent(
+    modifier: GlanceModifier,
+    palette: ResolvedGlancePalette,
+    isTiny: Boolean
+) {
+    Column(
+        modifier = modifier.padding(if (isTiny) 8.dp else 14.dp),
+        verticalAlignment = Alignment.Vertical.CenterVertically,
+        horizontalAlignment = Alignment.Horizontal.CenterHorizontally
+    ) {
+        Text(
+            text = if (isTiny) "Removed" else "Event removed",
+            style = TextStyle(
+                color = palette.onSurface,
+                fontSize = if (isTiny) 12.sp else 14.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            ),
+            maxLines = 1
+        )
+        Spacer(modifier = GlanceModifier.height(2.dp))
+        Text(
+            text = if (isTiny) "Tap to pick" else "Tap to select an event",
+            style = TextStyle(
+                color = palette.onSurfaceVariant,
+                fontSize = if (isTiny) 10.sp else 12.sp,
+                textAlign = TextAlign.Center
+            ),
+            maxLines = 2
+        )
+    }
+}
+
+@Composable
+private fun SmallBadgeLayout(
+    title: String,
+    showTitle: Boolean,
+    hero: FormattedDuration?,
+    palette: ResolvedGlancePalette,
+    horizontalAlignment: Alignment.Horizontal,
+    textAlign: TextAlign
+) {
+    Column(
+        modifier = GlanceModifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Vertical.CenterVertically,
+        horizontalAlignment = horizontalAlignment
+    ) {
+        Text(
+            text = hero?.text ?: "—",
+            style = TextStyle(
+                color = palette.onSurface,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = textAlign
+            ),
+            maxLines = 1
+        )
+        if (showTitle) {
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = title,
+                style = TextStyle(
+                    color = palette.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    textAlign = textAlign
+                ),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExpandedWidgetLayout(
+    event: Event,
+    config: WidgetConfig,
+    hero: FormattedDuration?,
+    secondary: List<FormattedDuration>,
+    palette: ResolvedGlancePalette,
+    horizontalAlignment: Alignment.Horizontal,
+    textAlign: TextAlign,
+    isWide: Boolean,
+    isCompactHeight: Boolean
+) {
+    val directionText = when (hero?.directionLabel) {
+        DirectionLabel.LEFT -> "left"
+        DirectionLabel.AGO -> "ago"
+        else -> null
+    }
+    val dateLabel = formatShortDate(event.targetDateTime)
+
+    Column(
+        modifier = GlanceModifier.fillMaxSize(),
+        verticalAlignment = Alignment.Vertical.CenterVertically,
+        horizontalAlignment = horizontalAlignment
+    ) {
+        if (config.showTitle || (config.showTargetDate && !isCompactHeight)) {
+            if (isWide && config.showTitle && config.showTargetDate) {
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Vertical.CenterVertically
+                ) {
+                    Text(
+                        text = event.title,
+                        style = TextStyle(
+                            color = palette.onSurfaceVariant,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Start
+                        ),
+                        maxLines = 1,
+                        modifier = GlanceModifier.defaultWeight()
+                    )
+                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    Text(
+                        text = dateLabel,
+                        style = TextStyle(
+                            color = palette.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.End
+                        ),
+                        maxLines = 1
+                    )
+                }
+            } else if (config.showTitle) {
+                Text(
+                    text = event.title,
+                    style = TextStyle(
+                        color = palette.onSurfaceVariant,
+                        fontSize = if (isCompactHeight) 11.sp else 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = textAlign
+                    ),
+                    maxLines = 1
+                )
+            }
+            Spacer(modifier = GlanceModifier.height(if (isCompactHeight) 2.dp else 4.dp))
+        }
+
+        Row(
+            verticalAlignment = Alignment.Vertical.Bottom,
+            horizontalAlignment = horizontalAlignment
+        ) {
+            Text(
+                text = hero?.text ?: "—",
+                style = TextStyle(
+                    color = palette.onSurface,
+                    fontSize = when {
+                        isWide -> 34.sp
+                        isCompactHeight -> 24.sp
+                        else -> 28.sp
+                    },
+                    fontWeight = FontWeight.Bold,
+                    textAlign = textAlign
+                ),
+                maxLines = 1
+            )
+            if (directionText != null) {
+                Spacer(modifier = GlanceModifier.width(6.dp))
+                Text(
+                    text = directionText,
+                    style = TextStyle(
+                        color = palette.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    maxLines = 1
+                )
+            }
+        }
+
+        secondary.forEach { line ->
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            Text(
+                text = line.text,
+                style = TextStyle(
+                    color = palette.onSurfaceVariant,
+                    fontSize = if (isCompactHeight) 11.sp else 12.sp,
+                    textAlign = textAlign
+                ),
+                maxLines = 1
+            )
+        }
+
+        if (config.showTargetDate && !isCompactHeight && !(isWide && config.showTitle)) {
+            Spacer(modifier = GlanceModifier.height(4.dp))
+            Text(
+                text = dateLabel,
+                style = TextStyle(
+                    color = palette.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    textAlign = textAlign
+                ),
+                maxLines = 1
+            )
+        }
+
+        val progress = hero?.progress
+        if (config.showProgressBar && progress != null) {
+            Spacer(modifier = GlanceModifier.height(if (isCompactHeight) 4.dp else 8.dp))
+            LinearProgressIndicator(
+                progress = progress.coerceIn(0f, 1f),
+                modifier = GlanceModifier.fillMaxWidth().height(6.dp),
+                color = palette.accent,
+                backgroundColor = palette.progressTrack
+            )
+        }
+    }
+}
+
+private fun formatShortDate(dateTime: LocalDateTime): String {
+    val monthName = dateTime.month.name.lowercase().replaceFirstChar { it.uppercase() }.take(3)
+    return "$monthName ${dateTime.dayOfMonth}, ${dateTime.year}"
+}

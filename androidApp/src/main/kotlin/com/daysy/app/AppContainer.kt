@@ -1,12 +1,19 @@
 package com.daysy.app
 
 import android.content.Context
+import androidx.glance.appwidget.updateAll
 import com.daysy.app.data.DatabaseDriverFactory
 import com.daysy.app.data.EventRepository
 import com.daysy.app.data.SqlDelightEventRepository
 import com.daysy.app.data.SqlDelightWidgetConfigRepository
 import com.daysy.app.data.WidgetConfigRepository
 import com.daysy.app.db.DaysyDatabase
+import com.daysy.app.widget.DaysyWidget
+import com.daysy.app.widget.WidgetRefreshScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
@@ -14,6 +21,7 @@ import kotlinx.datetime.toLocalDateTime
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val database: DaysyDatabase = DaysyDatabase(
         DatabaseDriverFactory(appContext).createDriver()
@@ -22,7 +30,12 @@ class AppContainer(context: Context) {
     val eventRepository: EventRepository = SqlDelightEventRepository(database)
     val widgetConfigRepository: WidgetConfigRepository = SqlDelightWidgetConfigRepository(database)
 
-    var onWidgetsChanged: () -> Unit = {}
+    var onWidgetsChanged: () -> Unit = {
+        appScope.launch {
+            DaysyWidget().updateAll(appContext)
+            WidgetRefreshScheduler.reschedule(appContext)
+        }
+    }
 
     fun timeZone(): TimeZone = TimeZone.currentSystemDefault()
 
