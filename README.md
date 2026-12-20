@@ -47,6 +47,7 @@
   </p>
 
   <p>
+    <a href="https://manojvignesh.github.io/Daysy/">Website</a> •
     <a href="#why-daysy">Why Daysy?</a> •
     <a href="#widget-showcase">Widgets</a> •
     <a href="#app-experience">App UI</a> •
