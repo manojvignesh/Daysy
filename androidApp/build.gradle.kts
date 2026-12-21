@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.manojvignesh.daysy"
         minSdk = 26
         targetSdk = 36
-        versionCode = 107
-        versionName = "0.1.7"
+        versionCode = 109
+        versionName = "0.1.9"
     }
 
     dependenciesInfo {
