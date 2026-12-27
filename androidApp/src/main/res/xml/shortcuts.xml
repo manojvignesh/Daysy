@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <shortcut
+        android:shortcutId="create_event"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_create_event_short"
+        android:shortcutLongLabel="@string/shortcut_create_event_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="daysy://event/new"
+            android:targetPackage="io.github.manojvignesh.daysy"
+            android:targetClass="com.daysy.app.MainActivity" />
+        <capability-binding android:key="custom.actions.intent.CREATE_EVENT" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="pin_widget"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_pin_widget_short"
+        android:shortcutLongLabel="@string/shortcut_pin_widget_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="daysy://widget/pin"
+            android:targetPackage="io.github.manojvignesh.daysy"
+            android:targetClass="com.daysy.app.MainActivity" />
+        <capability-binding android:key="custom.actions.intent.PIN_EVENT_WIDGET" />
+    </shortcut>
+
+    <capability android:name="custom.actions.intent.CREATE_EVENT">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.manojvignesh.daysy"
+            android:targetClass="com.daysy.app.MainActivity">
+            <url-template android:value="daysy://event/new{?title,date,hour,subtitle,startDate,direction,save,pinWidget}" />
+            <parameter android:name="title" android:key="title" />
+            <parameter android:name="date" android:key="date" />
+            <parameter android:name="hour" android:key="hour" />
+            <parameter android:name="subtitle" android:key="subtitle" />
+            <parameter android:name="startDate" android:key="startDate" />
+            <parameter android:name="direction" android:key="direction" />
+            <parameter android:name="save" android:key="save" />
+            <parameter android:name="pinWidget" android:key="pinWidget" />
+        </intent>
+    </capability>
+
+    <capability android:name="custom.actions.intent.PIN_EVENT_WIDGET">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.manojvignesh.daysy"
+            android:targetClass="com.daysy.app.MainActivity">
+            <url-template android:value="daysy://widget/pin{?eventId,surface,alignment}" />
+            <parameter android:name="eventId" android:key="eventId" />
+            <parameter android:name="surface" android:key="surface" />
+            <parameter android:name="alignment" android:key="alignment" />
+        </intent>
+    </capability>
+
+</shortcuts>

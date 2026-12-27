@@ -118,6 +118,19 @@ class EventEditorStateHolder(
 
     fun onDirectionModeChange(mode: DirectionMode) = update { it.copy(directionMode = mode) }
 
+    fun applyPrefill(action: com.daysy.app.domain.AppAction.CreateEvent) = update { current ->
+        current.copy(
+            title = action.title ?: current.title,
+            subtitle = action.subtitle ?: current.subtitle,
+            targetDate = action.targetDate ?: current.targetDate,
+            hasExplicitHour = if (action.targetHour != null) true else current.hasExplicitHour,
+            targetHour = action.targetHour?.coerceIn(0, 23) ?: current.targetHour,
+            hasStartDate = if (action.startDate != null) true else current.hasStartDate,
+            startDate = action.startDate ?: current.startDate,
+            directionMode = action.directionMode
+        )
+    }
+
     suspend fun save(): String? {
         val now = clock()
         val timeZone = timeZoneProvider()

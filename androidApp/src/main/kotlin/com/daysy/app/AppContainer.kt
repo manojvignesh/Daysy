@@ -8,6 +8,7 @@ import com.daysy.app.data.SqlDelightEventRepository
 import com.daysy.app.data.SqlDelightWidgetConfigRepository
 import com.daysy.app.data.WidgetConfigRepository
 import com.daysy.app.db.DaysyDatabase
+import com.daysy.app.domain.AppActionExecutor
 import com.daysy.app.widget.DaysyWidget
 import com.daysy.app.widget.WidgetRefreshScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,10 @@ class AppContainer(context: Context) {
 
     val eventRepository: EventRepository = SqlDelightEventRepository(database)
     val widgetConfigRepository: WidgetConfigRepository = SqlDelightWidgetConfigRepository(database)
+    val appActionExecutor: AppActionExecutor = AppActionExecutor(
+        eventRepository = eventRepository,
+        clock = ::now
+    )
 
     suspend fun refreshWidgets() {
         DaysyWidget().updateAll(appContext)

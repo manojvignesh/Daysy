@@ -2,8 +2,10 @@ package com.daysy.app
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -21,6 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.daysy.app.domain.AppAction
+import com.daysy.app.domain.AppActionParser
+import com.daysy.app.domain.CreateEventResult
 import com.daysy.app.ui.editor.EventEditorScreen
 import com.daysy.app.ui.editor.EventEditorStateHolder
 import com.daysy.app.ui.home.EventsHomeScreen
@@ -29,18 +34,21 @@ import com.daysy.app.ui.theme.DaysyTheme
 import com.daysy.app.ui.widgetconfig.WidgetConfigScreen
 import com.daysy.app.ui.widgetconfig.WidgetConfigStateHolder
 import com.daysy.app.widget.DaysyWidgetReceiver
+import com.daysy.app.widget.WidgetPinHelper
 import kotlinx.coroutines.launch
 
 sealed interface AppRoute {
     data object Home : AppRoute
     data class EventEditor(
         val eventId: String?,
-        val returnToWidgetConfig: Boolean = false
+        val returnToWidgetConfig: Boolean = false,
+        val prefill: AppAction.CreateEvent? = null
     ) : AppRoute
     data class WidgetConfig(
         val appWidgetId: Int,
         val initialEventId: String? = null
     ) : AppRoute
+    data class PendingAction(val action: AppAction) : AppRoute
 }
 
 class MainActivity : ComponentActivity() {
@@ -49,20 +57,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val container = (application as DaysyApplication).container
-        val launchEventId = intent?.getStringExtra(EXTRA_EVENT_ID)
-        val launchWidgetId = intent?.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-            ?: AppWidgetManager.INVALID_APPWIDGET_ID
-
-        val initialRoute: AppRoute = when {
-            launchWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID -> {
-                AppRoute.WidgetConfig(
-                    appWidgetId = launchWidgetId,
-                    initialEventId = launchEventId
-                )
-            }
-            launchEventId != null -> AppRoute.EventEditor(eventId = launchEventId)
-            else -> AppRoute.Home
-        }
+        val initialRoute = resolveInitialRoute(intent)
 
         setContent {
             DaysyAppTheme {
@@ -71,6 +66,62 @@ class MainActivity : ComponentActivity() {
                     initialRoute = initialRoute
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val container = (application as DaysyApplication).container
+        val initialRoute = resolveInitialRoute(intent)
+        setContent {
+            DaysyAppTheme {
+                DaysyNavHost(
+                    container = container,
+                    initialRoute = initialRoute
+                )
+            }
+        }
+    }
+
+    private fun resolveInitialRoute(intent: Intent?): AppRoute {
+        val appAction = AppActionParser.parseUri(intent?.dataString)
+        if (appAction != null) {
+            return when (appAction) {
+                is AppAction.OpenEvent -> AppRoute.EventEditor(eventId = appAction.eventId)
+                is AppAction.CreateEvent -> if (appAction.saveImmediately) {
+                    AppRoute.PendingAction(appAction)
+                } else {
+                    AppRoute.EventEditor(eventId = null, prefill = appAction)
+                }
+                is AppAction.ConfigureWidget -> {
+                    val widgetId = appAction.appWidgetId
+                    if (widgetId != null) {
+                        AppRoute.WidgetConfig(
+                            appWidgetId = widgetId,
+                            initialEventId = appAction.eventId
+                        )
+                    } else {
+                        AppRoute.PendingAction(appAction)
+                    }
+                }
+                is AppAction.PinWidget -> AppRoute.PendingAction(appAction)
+            }
+        }
+
+        val launchEventId = intent?.getStringExtra(EXTRA_EVENT_ID)
+        val launchWidgetId = intent?.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            ?: AppWidgetManager.INVALID_APPWIDGET_ID
+
+        return when {
+            launchWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID -> {
+                AppRoute.WidgetConfig(
+                    appWidgetId = launchWidgetId,
+                    initialEventId = launchEventId
+                )
+            }
+            launchEventId != null -> AppRoute.EventEditor(eventId = launchEventId)
+            else -> AppRoute.Home
         }
     }
 
@@ -190,6 +241,9 @@ private fun DaysyNavHost(
         is AppRoute.EventEditor -> {
             LaunchedEffect(currentRoute) {
                 editorStateHolder.load(currentRoute.eventId)
+                if (currentRoute.prefill != null) {
+                    editorStateHolder.applyPrefill(currentRoute.prefill)
+                }
             }
             val state by editorStateHolder.state.collectAsState()
             EventEditorScreen(
@@ -199,6 +253,19 @@ private fun DaysyNavHost(
                     scope.launch {
                         val savedId = editorStateHolder.save() ?: return@launch
                         container.refreshWidgets()
+                        if (currentRoute.prefill?.pinWidget == true) {
+                            val pinned = WidgetPinHelper.requestPinWidget(
+                                context = context,
+                                eventId = savedId
+                            )
+                            if (!pinned) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.widget_pin_unsupported_toast,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                         if (currentRoute.returnToWidgetConfig) {
                             widgetConfigStateHolder.onEventCreated(savedId)
                         }
@@ -290,6 +357,90 @@ private fun DaysyNavHost(
                 onDraftShowDecimalsChange = widgetConfigStateHolder::setDraftShowDecimals,
                 onSaveSlotDraft = widgetConfigStateHolder::saveSlotDraft
             )
+        }
+
+        is AppRoute.PendingAction -> {
+            LaunchedEffect(currentRoute) {
+                when (val action = currentRoute.action) {
+                    is AppAction.CreateEvent -> {
+                        when (val result = container.appActionExecutor.createEvent(action)) {
+                            is CreateEventResult.Success -> {
+                                container.refreshWidgets()
+                                Toast.makeText(
+                                    context,
+                                    R.string.event_created_toast,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                backStack.removeAt(backStack.lastIndex)
+                                if (action.pinWidget) {
+                                    val pinned = WidgetPinHelper.requestPinWidget(
+                                        context = context,
+                                        eventId = result.event.id
+                                    )
+                                    if (!pinned) {
+                                        Toast.makeText(
+                                            context,
+                                            R.string.widget_pin_unsupported_toast,
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        val targetWidgetId = resolveTargetWidgetId()
+                                        backStack.add(
+                                            AppRoute.WidgetConfig(
+                                                appWidgetId = targetWidgetId,
+                                                initialEventId = result.event.id
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                            is CreateEventResult.Invalid -> {
+                                backStack[backStack.lastIndex] = AppRoute.EventEditor(
+                                    eventId = null,
+                                    prefill = action
+                                )
+                            }
+                        }
+                    }
+
+                    is AppAction.ConfigureWidget -> {
+                        val targetWidgetId = action.appWidgetId ?: resolveTargetWidgetId()
+                        backStack[backStack.lastIndex] = AppRoute.WidgetConfig(
+                            appWidgetId = targetWidgetId,
+                            initialEventId = action.eventId
+                        )
+                    }
+
+                    is AppAction.PinWidget -> {
+                        val pinned = WidgetPinHelper.requestPinWidget(
+                            context = context,
+                            eventId = action.eventId,
+                            surfaceStyle = action.surfaceStyle,
+                            alignment = action.alignment
+                        )
+                        backStack.removeAt(backStack.lastIndex)
+                        if (!pinned) {
+                            Toast.makeText(
+                                context,
+                                R.string.widget_pin_unsupported_toast,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            val targetWidgetId = resolveTargetWidgetId()
+                            backStack.add(
+                                AppRoute.WidgetConfig(
+                                    appWidgetId = targetWidgetId,
+                                    initialEventId = action.eventId
+                                )
+                            )
+                        }
+                    }
+
+                    is AppAction.OpenEvent -> {
+                        backStack[backStack.lastIndex] = AppRoute.EventEditor(
+                            eventId = action.eventId
+                        )
+                    }
+                }
+            }
         }
     }
 }

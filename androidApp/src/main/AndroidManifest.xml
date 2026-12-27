@@ -19,6 +19,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="daysy" android:host="event" />
+                <data android:scheme="daysy" android:host="widget" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity
@@ -39,6 +49,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/daysy_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.WidgetPinCallbackReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".widget.SystemTimeChangeReceiver"

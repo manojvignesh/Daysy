@@ -133,6 +133,16 @@ Built with **Compose Multiplatform** and Material 3, synced with the **Daysy Sti
 
 ---
 
+## Shortcuts & Quick Actions
+
+You don't always have to open Daysy and tap through menus to add an event or set up a widget:
+
+- **App shortcuts** — Long-press the Daysy icon on your home screen to jump straight into **New Event** or **Add Widget**.
+- **Links & automation** — Daysy supports simple links (`daysy://...`) so shortcuts, automation apps, and AI assistants can open a pre-filled event, create one right away, or prompt you to add a widget for it.
+- **Always in your control** — Android asks for your confirmation before placing a new widget on your home screen.
+
+---
+
 ## Format Engine
 
 Each widget holds an ordered list of **format slots**. Slot `0` renders as the bold hero metric; subsequent slots stack cleanly beneath it.
@@ -300,6 +310,7 @@ adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
 - [x] Smart midnight / hourly refresh scheduling + system time-change receivers
 - [x] `SizeMode.Exact` responsive scaling & live preview parity via `WidgetLayoutCalculator`
 - [x] `DisplayStyle.AUTO` (compact on small widgets, full units on wide widgets)
+- [x] App shortcuts, quick links & one-tap widget pinning prompts
 - [x] **GitHub Actions CI/CD** — PR verification (`ci.yml`) & automated tagged APK releases (`release.yml`)
 - [ ] **iOS target (`iosApp` + `WidgetKit`)** — reusing `:shared` directly
 - [ ] Optional bundled display typography (`Red Hat Display`, `Instrument Sans`, `Source Code Pro`)

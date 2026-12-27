@@ -2,4 +2,10 @@
 <resources>
     <string name="app_name">Daysy</string>
     <string name="widget_description">Track countdowns and count-ups with stacked custom format slots.</string>
+    <string name="shortcut_create_event_short">New Event</string>
+    <string name="shortcut_create_event_long">Create a new Daysy event</string>
+    <string name="shortcut_pin_widget_short">Add Widget</string>
+    <string name="shortcut_pin_widget_long">Pin a Daysy event widget to your home screen</string>
+    <string name="event_created_toast">Event created</string>
+    <string name="widget_pin_unsupported_toast">Launcher does not support pinning widgets automatically</string>
 </resources>
